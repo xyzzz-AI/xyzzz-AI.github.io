@@ -3,19 +3,23 @@
    ────────────────────────────────────────────────────────────────────────
    Everything here is hand-written Canvas 2D + Web Audio. No libraries.
 
-   The 11-second story (same rhythm as the reference video):
+   The 11-second story (first reference: gold, snow & calligraphy;
+   second reference: the finale is a real 3D point-cloud tree that you can spin):
      0.0s   five golden glass ornaments hang and shimmer
      2.2s   they shatter into a storm of golden sparks
      2.5s   two comets swing out, spiral upward and meet at the crown
      3.5s   a four-point star ignites; snow begins to fall
      3.9s   a luminous ribbon spirals down from the star to draw the tree
      6.6s   a thousand tiny lights fill the ribbon outline
+     7.1s   camera tilts from above and starts orbiting the 3D tree forever
      7.8s   the tree settles, the calligraphy "Merry Christmas" writes itself
-     9.4s   the invitation appears; the scene stays alive forever
+     8.2s   a sparkling snow-field with spiral tracks lights up underneath
+     9.4s   the invitation appears; drag horizontally / vertically to orbit it yourself
 
    Handy URLs while developing:
      ?t=6.4       freeze the show on one frame (used for screenshots)
      ?t=10        final scene
+     ?gate=0      skip the touch start screen   ?autoplay=1   start the music box
    Keyboard: R = replay, M = music.
    ════════════════════════════════════════════════════════════════════════ */
 
@@ -123,6 +127,18 @@
   let gatePending = false;
   let showStarted = false;
 
+  // The 3D camera. Auto-orbit comes from the timeline; the drag offsets are
+  // layered on top so a curious guest can turn the tree around by hand.
+  const view = {
+    dragYaw: 0,
+    dragPitch: 0,
+    pointerId: null,
+    lastX: 0,
+    lastY: 0,
+    moved: 0,
+    dragging: false,
+  };
+
   if (wantsStill) {
     state.t = Math.max(0, parseFloat(query.get('t')) || 0);
     state.clock = state.t;
@@ -192,7 +208,10 @@
     // exactly underneath its snowy base.
     const finalBottom = layout.starY + (layout.heroTopRel + layout.heroH) * layout.sH;
     layout.finalBottom = finalBottom;
-    layout.titleTop = finalBottom + (land ? 4 : 3) * u;
+    layout.titleTop = finalBottom + (land ? 16 : 8) * u;
+    layout.groundW = land ? 195 * u : W * 0.62;
+    layout.groundD = land ? 150 * u : H * 0.14;
+    layout.groundGap = (land ? 2 : 2.5) * u;
 
     layout.dotUnit = u * (land ? 1 : 1.25);
     layout.wishGap = layout.titleXmas * 0.18;
@@ -255,8 +274,15 @@
       [0.78, 'rgba(160,200,255,.04)'],
       [1, 'rgba(160,200,255,0)'],
     ]),
+    rose: radialSprite([
+      [0, 'rgba(255,244,237,1)'],
+      [0.16, 'rgba(255,193,185,.84)'],
+      [0.4, 'rgba(255,145,157,.26)'],
+      [0.76, 'rgba(240,120,140,.05)'],
+      [1, 'rgba(240,120,140,0)'],
+    ]),
   };
-  const GLOW_BY_INDEX = [SPR.gold, SPR.pale, SPR.white];
+  const GLOW_BY_INDEX = [SPR.gold, SPR.pale, SPR.white, SPR.rose];
 
   function discSprite(rgb) {
     return radialSprite([
@@ -516,8 +542,9 @@
       const ang = 0.55 + s * TAU * turns + 0.12 * Math.sin(s * 13.0);
       const rad = L.heroR * Math.pow(s, 1.03) * (0.97 + 0.03 * Math.sin(s * 25 + 1.2));
       const dx = Math.cos(ang) * rad + L.heroR * 0.02 * Math.sin(s * TAU * 1.1);
+      const dz = Math.sin(ang) * rad;
       const dy = L.heroTopRel + L.heroH * (1 - Math.pow(1 - s, 1.55));
-      pts.push({ dx, dy, z: Math.sin(ang), s });
+      pts.push({ dx, dy, dz, s });
     }
     return pts;
   }
@@ -537,15 +564,16 @@
       else if (rc < 0.88) size = 1.45 + rng() * 1.15;
       else size = 2.45 + rng() * 1.65;
 
+      const radialJit = 0.985 + rng() * 0.03;
       pts.push({
-        dx: Math.cos(ang) * rad * (0.985 + rng() * 0.03),
+        dx: Math.cos(ang) * rad * radialJit,
+        dz: Math.sin(ang) * rad * radialJit,
         dy: L.heroTopRel + L.heroH * Math.pow(tt, 0.96) + (rng() - 0.5) * 4 * pu,
         sz: size * pu * 1.2,
         a: 0.5 + rng() * 0.45,
         tw: (0.55 + rng() * 2.2) * (rng() < 0.2 ? 1.8 : 1),
         ph: rng() * TAU,
         color: rng() < 0.22 ? 1 : rng() < 0.5 ? 0 : 2,
-        depth: 0.56 + 0.44 * ((Math.sin(ang) + 1) / 2),
         glint: rng() < 0.22,
         appear: T.fillStart + 0.46 * Math.pow(tt, 1.1) + rng() * 0.28,
         drift: rng() * TAU,
@@ -567,6 +595,7 @@
         const rad = L.heroR * Math.pow(s, 1.01) * (0.89 - 0.05 * sidx);
         arr.push({
           dx: Math.cos(ang) * rad,
+          dz: Math.sin(ang) * rad,
           dy: L.heroTopRel + L.heroH * (1 - Math.pow(1 - s, 1.55)),
           sz: (0.65 + rng() * 0.7) * pu * 1.06,
           a: 0.34 + rng() * 0.38,
@@ -734,6 +763,102 @@
     return arr;
   }
 
+  // A frozen, sparkling snowfield with spiral snow-dust trails — the same
+  // kind of glowing ground that gives the reference 3D clip its depth.
+  function buildGround() {
+    const rng = mulberry32(20261225);
+    const arr = [];
+    const RX = L.groundW;
+    const RZ = L.groundD;
+    const d = density();
+    const pu = L.dotUnit;
+    const pickColor = () => {
+      const cr = rng();
+      return cr < 0.1 ? 3 : cr < 0.38 ? 2 : cr < 0.7 ? 1 : 0;
+    };
+
+    // 1) a broad field of tiny frozen sparkles
+    const nField = Math.round(860 * d);
+    for (let i = 0; i < nField; i++) {
+      const rr = Math.sqrt(rng());
+      const th = rng() * TAU;
+      const edge = 1 - smoothstep(0.76, 1.0, rr);
+      arr.push({
+        dx: Math.cos(th) * rr * RX,
+        dz: Math.sin(th) * rr * RZ,
+        sz: (0.34 + rng() * 0.72) * pu * 0.92,
+        a: (0.15 + rng() * 0.4) * edge,
+        tw: 0.5 + rng() * 1.9,
+        ph: rng() * TAU,
+        c: pickColor(),
+        q: rr,
+      });
+    }
+
+    // 2) five sweeping spiral arms (like wind-blown snow around the trunk)
+    const arms = 5;
+    const nSpiral = Math.round(560 * d);
+    for (let i = 0; i < nSpiral; i++) {
+      const q = Math.pow(rng(), 0.9);
+      const rr = 0.14 + q * 0.89;
+      const arm = Math.floor(rng() * arms);
+      const th = arm * (TAU / arms) + q * 5.2 + (rng() - 0.5) * 0.22;
+      const jitter = 0.985 + (rng() - 0.5) * 0.055;
+      const edge = 1 - smoothstep(0.8, 1.0, q);
+      arr.push({
+        dx: Math.cos(th) * rr * RX * jitter,
+        dz: Math.sin(th) * rr * RZ * jitter,
+        sz: (0.48 + rng() * 0.85) * pu,
+        a: (0.25 + rng() * 0.48) * edge,
+        tw: 0.6 + rng() * 2.1,
+        ph: rng() * TAU,
+        c: pickColor(),
+        q: rr,
+      });
+    }
+
+    // 3) a few broken ripple rings, swept out like the footprints of a wish
+    const rings = [0.62, 0.79, 0.93];
+    for (let k = 0; k < rings.length; k++) {
+      const n = Math.round(92 * d);
+      const start = rng() * TAU;
+      const span = 2.7 + rng() * 0.7;
+      for (let i = 0; i < n; i++) {
+        const th = start + (i / n) * span + (rng() - 0.5) * 0.024;
+        const rr = rings[k] * (0.99 + (rng() - 0.5) * 0.026);
+        arr.push({
+          dx: Math.cos(th) * rr * RX,
+          dz: Math.sin(th) * rr * RZ,
+          sz: (0.46 + rng() * 0.7) * pu,
+          a: (0.25 + rng() * 0.42) * (1 - (th - start < 0 ? 0 : 0.35 * (i / n))),
+          tw: 0.7 + rng() * 2.2,
+          ph: rng() * TAU,
+          c: pickColor(),
+          q: rr,
+        });
+      }
+    }
+
+    // 4) twenty generous sparkles for the bokeh-ish keynotes
+    const nBig = Math.round(30 * d);
+    for (let i = 0; i < nBig; i++) {
+      const rr = 0.3 + rng() * 0.62;
+      const th = rng() * TAU;
+      arr.push({
+        dx: Math.cos(th) * rr * RX,
+        dz: Math.sin(th) * rr * RZ,
+        sz: (0.95 + rng() * 1.1) * pu,
+        a: 0.5 + rng() * 0.36,
+        tw: 0.6 + rng() * 2.0,
+        ph: rng() * TAU,
+        c: rng() < 0.22 ? 3 : rng() < 0.5 ? 2 : 1,
+        q: rr,
+      });
+    }
+
+    return arr;
+  }
+
   function buildWorld() {
     world = {
       orn: buildOrnaments(),
@@ -747,6 +872,7 @@
       starSparks: buildStarSparks(),
       starCompanions: buildStarCompanions(),
       embers: buildEmbers(),
+      ground: buildGround(),
     };
     world.shards = buildShards();
   }
@@ -768,6 +894,23 @@
     g.globalAlpha = alpha > 1 ? 1 : alpha;
     g.drawImage(SPARK_SPRITE, -size / 2, -size / 2, size, size);
     g.restore();
+  }
+
+  // ─────────────────────────────────────────────────── 3D projection
+  // x → right, y → down (same as canvas), z → depth. The tree is rotated
+  // around a vertical axis through the star, then tilted around the x-axis.
+  // Orthographic projection keeps the star — and so the title below — pinned.
+  function project3d(x, y, z, cam) {
+    const x1 = x * cam.cy + z * cam.sy;
+    const z1 = -x * cam.sy + z * cam.cy;
+    const y2 = y * cam.cp - z1 * cam.sp;
+    const z2 = y * cam.sp + z1 * cam.cp;
+    return [L.cx + x1, L.starY + y2, z2];
+  }
+
+  function treeDepth(z2, f) {
+    const spread = Math.max(1, L.heroR * f.sR * 2.35);
+    return 0.55 + 0.53 * clamp(0.5 - z2 / spread);
   }
 
   // ─────────────────────────────────────────────────── frame drawers
@@ -1146,65 +1289,84 @@
     const u = L.u;
     const widthScale = 0.78 + 0.22 * sH;
     const bright = 1 - 0.24 * f.fillE;
+    const cam = f.cam;
 
     g.save();
     g.lineCap = 'round';
     g.lineJoin = 'round';
 
-    // build the visible path once, stroke it three times for a layered glow
-    g.beginPath();
+    // Project the visible part once and keep each point's depth value.
+    const proj = [];
     for (let i = 0; i <= floor; i++) {
       const p = pts[i];
-      const x = L.cx + p.dx * sR;
-      const y = L.starY + p.dy * sH;
-      if (i === 0) g.moveTo(x, y);
-      else g.lineTo(x, y);
+      const [x, y, z2] = project3d(p.dx * sR, p.dy * sH, p.dz * sR, cam);
+      proj.push({ x, y, d: treeDepth(z2, f) });
     }
     if (front > floor + 0.01 && floor + 1 < N) {
       const a = pts[floor];
       const b = pts[floor + 1];
       const m = front - floor;
-      g.lineTo(
-        L.cx + lerp(a.dx, b.dx, m) * sR,
-        L.starY + lerp(a.dy, b.dy, m) * sH
+      const [x, y, z2] = project3d(
+        lerp(a.dx, b.dx, m) * sR,
+        lerp(a.dy, b.dy, m) * sH,
+        lerp(a.dz, b.dz, m) * sR,
+        cam
       );
+      proj.push({ x, y, d: treeDepth(z2, f) });
     }
 
-    g.globalAlpha = 0.2 * bright;
-    g.strokeStyle = 'rgba(255,175,84,1)';
-    g.lineWidth = 7.0 * u * widthScale;
-    g.stroke();
+    // Stroke in short chunks so the far side of the ribbon is dimmer and
+    // thinner than the near side — this is what makes the orbit feel truly 3D.
+    const CH = 10;
+    for (let start = 0; start < proj.length - 1; start += CH) {
+      const end = Math.min(proj.length - 1, start + CH);
+      let dsum = 0;
+      for (let i = start; i <= end; i++) dsum += proj[i].d;
+      const df = clamp((dsum / (end - start + 1) - 0.55) / 0.53);
+      const k = 0.34 + 0.79 * df;
+      const lw = 0.68 + 0.44 * df;
 
-    g.globalAlpha = 0.52 * bright;
-    g.strokeStyle = 'rgba(255,219,158,1)';
-    g.lineWidth = 2.8 * u * widthScale;
-    g.stroke();
+      g.beginPath();
+      g.moveTo(proj[start].x, proj[start].y);
+      for (let i = start + 1; i <= end; i++) g.lineTo(proj[i].x, proj[i].y);
 
-    g.globalAlpha = 0.98 * bright;
-    g.strokeStyle = 'rgba(255,249,226,1)';
-    g.lineWidth = 1.25 * u * widthScale;
-    g.stroke();
+      g.globalAlpha = 0.2 * bright * k;
+      g.strokeStyle = 'rgba(255,175,84,1)';
+      g.lineWidth = 7.0 * u * widthScale * lw;
+      g.stroke();
+
+      g.globalAlpha = 0.52 * bright * k;
+      g.strokeStyle = 'rgba(255,219,158,1)';
+      g.lineWidth = 2.8 * u * widthScale * lw;
+      g.stroke();
+
+      g.globalAlpha = Math.min(1, 0.98 * bright * k * 1.05);
+      g.strokeStyle = 'rgba(255,249,226,1)';
+      g.lineWidth = 1.25 * u * widthScale * lw;
+      g.stroke();
+    }
 
     // glimmering beads along the ribbon
     const step = 9;
     for (let i = 4; i <= floor; i += step) {
       const p = pts[i];
       const tw = 0.42 + 0.58 * Math.pow(Math.max(0, Math.sin(f.clock * 2.1 + i * 0.68)), 2);
+      const [bx, by, bz] = project3d(p.dx * sR, p.dy * sH, p.dz * sR, cam);
+      const depth = treeDepth(bz, f);
       glow(
         g,
         SPR.pale,
-        L.cx + p.dx * sR,
-        L.starY + p.dy * sH,
+        bx,
+        by,
         (0.95 + 0.95 * tw) * L.dotUnit,
-        (0.2 + 0.52 * tw) * bright
+        (0.2 + 0.52 * tw) * bright * (0.62 + 0.46 * depth)
       );
     }
 
     // little sparks that escape while the line is being drawn
     if (f.ribbonQ < 1 && floor > 4) {
       const p = pts[Math.min(N - 1, floor)];
-      const hx = L.cx + p.dx * sR;
-      const hy = L.starY + p.dy * sH;
+      const [hx, hy] = project3d(p.dx * sR, p.dy * sH, p.dz * sR, cam);
       glow(g, SPR.amber, hx, hy, 17 * u, 0.55);
       glow(g, SPR.white, hx, hy, 6.5 * u, 0.95);
       for (let k = 0; k < 9; k++) {
@@ -1243,12 +1405,12 @@
 
       const dx = p.dx + Math.sin(clk * 0.4 + p.drift) * p.driftAmp;
       const dy = p.dy + Math.cos(clk * 0.33 + p.ph) * p.driftAmp * 0.7;
-      const x = L.cx + dx * sR;
-      const y = L.starY + dy * sH;
+      const [x, y, z2] = project3d(dx * sR, dy * sH, p.dz * sR, f.cam);
+      const depth = treeDepth(z2, f);
 
-      const alpha = p.a * p.depth * ee * (0.78 * tw + 0.85 * glint) * (0.95 + 0.05 * Math.sin(clk * 0.7 + p.ph));
+      const alpha = p.a * depth * ee * (0.78 * tw + 0.85 * glint) * (0.95 + 0.05 * Math.sin(clk * 0.7 + p.ph));
       if (alpha <= 0.004) continue;
-      glow(g, GLOW_BY_INDEX[p.color], x, y, p.sz * (0.65 + 0.35 * ee) * (1.2 - 0.2 * f.fillE), alpha);
+      glow(g, GLOW_BY_INDEX[p.color], x, y, p.sz * (0.65 + 0.35 * ee) * (1.2 - 0.2 * f.fillE) * (0.82 + 0.24 * depth), alpha);
     }
 
     // fine dotted light-strings winding inside the ribbon
@@ -1257,9 +1419,11 @@
       const e = clamp((t - p.appear) / 0.32);
       const ee = e * e * (3 - 2 * e);
       const tw = 0.45 + 0.55 * Math.sin(clk * p.tw + p.ph);
-      const alpha = p.a * ee * (0.55 + 0.55 * Math.max(0, tw));
+      const [x, y, z2] = project3d(p.dx * sR, p.dy * sH, p.dz * sR, f.cam);
+      const depth = treeDepth(z2, f);
+      const alpha = p.a * ee * (0.55 + 0.55 * Math.max(0, tw)) * (0.58 + 0.42 * depth);
       if (alpha <= 0.003) continue;
-      glow(g, GLOW_BY_INDEX[p.color], L.cx + p.dx * sR, L.starY + p.dy * sH, p.sz, alpha);
+      glow(g, GLOW_BY_INDEX[p.color], x, y, p.sz * (0.78 + 0.28 * depth), alpha);
     }
     g.globalAlpha = 1;
   }
@@ -1273,6 +1437,40 @@
       const y = p.y - q * p.rise;
       const a = Math.sin(Math.PI * q) ** 1.3 * p.a * show;
       glow(g, SPR.gold, x, y, p.sz * (0.8 + 0.3 * (1 - q)), a);
+    }
+    g.globalAlpha = 1;
+  }
+
+  function drawGround(g, f) {
+    if (f.groundAlpha <= 0.002) return;
+    const cam = f.cam;
+    const yRel = (L.heroTopRel + L.heroH) * f.sH + L.groundGap;
+
+    // a soft pool of amber light under the tree, squashed into a floor ellipse
+    if (cam.sp > 0.03) {
+      g.save();
+      g.translate(L.cx, L.starY + yRel * cam.cp);
+      g.scale(1, Math.max(0.06, cam.sp));
+      g.globalAlpha = f.groundAlpha * 0.34;
+      g.drawImage(SPR.amber, -L.groundW * 1.18, -L.groundW * 0.95, L.groundW * 2.36, L.groundW * 1.9);
+      g.restore();
+    }
+
+    for (const p of world.ground) {
+      const x1 = p.dx * cam.cy + p.dz * cam.sy;
+      const z1 = -p.dx * cam.sy + p.dz * cam.cy;
+      const y2 = yRel * cam.cp - z1 * cam.sp;
+      const z2 = yRel * cam.sp + z1 * cam.cp;
+      const x = L.cx + x1;
+      const y = L.starY + y2;
+      if (y > state.H + 30 || y < -30) continue;
+
+      const front = clamp(0.5 - z2 / (L.groundD * 2.2));
+      const depth = 0.48 + 0.62 * front;
+      const tw = 0.58 + 0.42 * Math.sin(f.clock * p.tw + p.ph);
+      const alpha = f.groundAlpha * p.a * tw * depth * 1.95;
+      if (alpha <= 0.003) continue;
+      glow(g, GLOW_BY_INDEX[p.c], x, y, p.sz * (0.78 + 0.38 * front) * 1.18, alpha);
     }
     g.globalAlpha = 1;
   }
@@ -1322,6 +1520,23 @@
     f.sR = 1 + (L.sR - 1) * f.shrink;
     f.sH = 1 + (L.sH - 1) * f.shrink;
 
+    // 3D camera. It starts to tilt while the lights fill the ribbon, then
+    // slowly orbits forever. Dragging adds a hand-turned offset on top.
+    const tiltIn = smoothstep(6.7, 8.1, t);
+    const orbitStart = 7.05;
+    const yaw = (t > orbitStart ? (t - orbitStart) * 0.24 : 0) + view.dragYaw + 0.012 * Math.sin(clock * 0.29) * tiltIn;
+    const pitch = clamp(tiltIn * (0.20 + 0.012 * Math.sin(clock * 0.36)) + view.dragPitch, 0, 0.52);
+    f.cam = {
+      yaw,
+      pitch,
+      cy: Math.cos(yaw),
+      sy: Math.sin(yaw),
+      cp: Math.cos(pitch),
+      sp: Math.sin(pitch),
+      tilt: tiltIn,
+    };
+    f.groundAlpha = smoothstep(8.15, 9.3, t);
+
     // background plate
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
@@ -1340,6 +1555,7 @@
     drawBokeh(fx, f);
     drawDust(fx, f);
     drawAmbientStars(fx, f);
+    drawGround(fx, f);
     drawSnow(fx, 0, f);
     drawOrnaments(fx, f);
     drawShards(fx, f);
@@ -1477,6 +1693,7 @@
       state.hintOn = hintOn;
       hint.classList.toggle('is-on', hintOn);
     }
+    stage.classList.toggle('can-spin', !state.frozen && state.t >= T.fillStart);
   }
 
   // ─────────────────────────────────────────────────── pointer / user sparks
@@ -1571,6 +1788,26 @@
 
   function onPointerMove(e) {
     if (state.frozen || gatePending) return;
+
+    if (view.pointerId === e.pointerId) {
+      const dx = e.clientX - view.lastX;
+      const dy = e.clientY - view.lastY;
+      view.lastX = e.clientX;
+      view.lastY = e.clientY;
+      view.moved += Math.abs(dx) + Math.abs(dy);
+
+      if (!view.dragging && view.moved > 8 && state.t >= T.fillStart) {
+        view.dragging = true;
+        stage.classList.add('is-spinning');
+      }
+      if (view.dragging) {
+        view.dragYaw += dx * 0.0072;
+        view.dragPitch = clamp(view.dragPitch + dy * 0.0026, -0.13, 0.31);
+        state.dirty = true;
+      }
+      return;
+    }
+
     state.tx = clamp(((e.clientX / state.W) - 0.5) * 1.6, -1, 1);
     state.ty = clamp(((e.clientY / state.H) - 0.5) * 1.2, -1, 1);
 
@@ -1595,10 +1832,37 @@
     if (e.target instanceof Element && e.target.closest('button')) return;
     if (typeof e.button === 'number' && e.button !== 0) return;
     if (state.frozen) return;
+    if (view.pointerId !== null) return;
 
-    spawnBurst(e.clientX, e.clientY, { count: 28 });
-    showBlessing(e.clientX, e.clientY);
-    if (state.audioOn) playChime();
+    // Wait for pointerup before deciding "click or drag?". A short tap makes
+    // a wish; a real drag turns the 3D tree.
+    view.pointerId = e.pointerId;
+    view.lastX = e.clientX;
+    view.lastY = e.clientY;
+    view.moved = 0;
+    view.dragging = false;
+  }
+
+  function onPointerUp(e) {
+    if (view.pointerId !== e.pointerId) return;
+    const wasDrag = view.dragging;
+    view.pointerId = null;
+    view.dragging = false;
+    stage.classList.remove('is-spinning');
+    state.hasTrail = false;
+
+    if (!wasDrag) {
+      spawnBurst(e.clientX, e.clientY, { count: 28 });
+      showBlessing(e.clientX, e.clientY);
+      if (state.audioOn) playChime();
+    }
+  }
+
+  function onPointerCancel(e) {
+    if (view.pointerId !== e.pointerId) return;
+    view.pointerId = null;
+    view.dragging = false;
+    stage.classList.remove('is-spinning');
   }
 
   // ─────────────────────────────────────────────────── Web Audio: music box
@@ -1777,6 +2041,11 @@
     state.rings.length = 0;
     state.titleOn = null;
     state.hintOn = null;
+    view.dragYaw = 0;
+    view.dragPitch = 0;
+    view.pointerId = null;
+    view.dragging = false;
+    stage.classList.remove('is-spinning');
     state.lastNow = performance.now();
     doc.querySelectorAll('.blessing').forEach(el => el.remove());
     syncDom(true);
@@ -1817,6 +2086,15 @@
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     stage.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('blur', () => {
+      if (view.pointerId !== null) {
+        view.pointerId = null;
+        view.dragging = false;
+        stage.classList.remove('is-spinning');
+      }
+    });
     document.addEventListener('pointerleave', () => {
       state.tx = 0;
       state.ty = 0;
@@ -1915,6 +2193,11 @@
         state.clock = state.t;
         state.frozen = true;
         root.classList.add('is-frozen');
+        view.dragYaw = 0;
+        view.dragPitch = 0;
+        view.pointerId = null;
+        view.dragging = false;
+        stage.classList.remove('is-spinning');
         state.titleOn = null;
         state.hintOn = null;
         syncDom(true);
@@ -1927,6 +2210,7 @@
         state.dirty = true;
       },
       get state() { return state; },
+      get view() { return view; },
       get timeline() { return T; },
       get audioState() { return audio.ctx ? audio.ctx.state : 'unavailable'; },
       get noteIndex() { return audio.index; },

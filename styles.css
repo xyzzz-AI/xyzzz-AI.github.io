@@ -62,8 +62,10 @@ button:focus-visible {
   background: var(--ink);
   user-select: none;
   -webkit-user-select: none;
-  touch-action: manipulation;
+  touch-action: none;
 }
+.stage.can-spin { cursor: grab; }
+.stage.can-spin.is-spinning { cursor: grabbing; }
 
 #scene {
   position: absolute;
