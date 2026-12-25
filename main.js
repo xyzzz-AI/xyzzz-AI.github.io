@@ -1865,7 +1865,9 @@
     stage.classList.remove('is-spinning');
   }
 
-  // ─────────────────────────────────────────────────── Web Audio: music box
+  // ─────────────────────────────────────────── Web Audio: 《初雪》winter ambience
+  // An original winter lullaby composed for this page: warm evolving pads,
+  // a music-box melody, harp-like arpeggios, a soft snow wind and sleigh bells.
   const NOTE_BASE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   function noteHz(name) {
     const m = /^([A-G])(#?)(\d)$/.exec(name);
@@ -1874,50 +1876,176 @@
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
-  // "Silent Night" — traditional (public domain), gently phrased in 3/4.
-  const SONG = [
-    ['G4', 1], ['A4', 1], ['G4', 1], ['E4', 1.75],
-    ['G4', 1], ['A4', 1], ['G4', 1], ['E4', 1.75],
-    ['D5', 1], ['D5', 1], ['B4', 1.75], ['C5', 1], ['C5', 1], ['G4', 1.75],
-    ['A4', 1], ['A4', 1], ['C5', 1], ['B4', 1], ['A4', 1], ['G4', 1], ['A4', 1], ['G4', 1], ['E4', 1.75],
-    ['A4', 1], ['A4', 1], ['C5', 1], ['B4', 1], ['A4', 1], ['G4', 1], ['A4', 1], ['G4', 1], ['E4', 1.75],
-    ['D5', 1], ['D5', 1], ['F5', 1], ['D5', 1], ['B4', 1], ['C5', 1], ['E4', 1.75],
-    ['D5', 1], ['D5', 1], ['F5', 1], ['D5', 1], ['B4', 1], ['C5', 1], ['G4', 1.9],
+  // Slow, breathing 72 bpm; 16 bars ≈ 53 seconds, in D major.
+  const BEAT = 60 / 72;
+  const BAR = BEAT * 4;
+  const LOOP_BEATS = 64;
+
+  // Soft pad voicings and the glassy arpeggio notes (all chord tones).
+  const CHORDS = [
+    { pad: ['D3', 'A3', 'C#4', 'E4', 'F#4'], arp: ['D4', 'F#4', 'A4', 'C#5'] },  // Dmaj9
+    { pad: ['B2', 'F#3', 'A3', 'D4'], arp: ['B3', 'D4', 'F#4', 'A4'] },            // Bm7
+    { pad: ['G2', 'D3', 'B3', 'F#4'], arp: ['G3', 'B3', 'D4', 'F#4'] },            // Gmaj7
+    { pad: ['A2', 'E3', 'G3', 'D4'], arp: ['A3', 'D4', 'E4', 'G4'] },              // A7sus4
+    { pad: ['F#2', 'C#3', 'A3', 'E4'], arp: ['F#3', 'A3', 'C#4', 'E4'] },          // F#m7
+    { pad: ['B2', 'F#3', 'A3', 'D4'], arp: ['B3', 'D4', 'F#4', 'A4'] },            // Bm7
+    { pad: ['E2', 'B2', 'G3', 'D4'], arp: ['E4', 'G4', 'B4', 'D5'] },              // Em7
+    { pad: ['A2', 'E3', 'G3', 'D4'], arp: ['A3', 'D4', 'E4', 'G4'] },              // A7sus4
+    { pad: ['D3', 'A3', 'C#4', 'E4', 'F#4'], arp: ['D4', 'F#4', 'A4', 'C#5'] },   // Dmaj9
+    { pad: ['F#2', 'C#3', 'A3', 'E4'], arp: ['F#3', 'A3', 'C#4', 'E4'] },          // F#m7
+    { pad: ['B2', 'F#3', 'A3', 'D4'], arp: ['B3', 'D4', 'F#4', 'A4'] },            // Bm7
+    { pad: ['G2', 'D3', 'B3', 'F#4'], arp: ['G3', 'B3', 'D4', 'F#4'] },            // Gmaj7
+    { pad: ['E2', 'B2', 'G3', 'D4'], arp: ['E4', 'G4', 'B4', 'D5'] },              // Em7
+    { pad: ['F#2', 'D3', 'A3', 'D4'], arp: ['F#3', 'A3', 'D4', 'F#4'] },           // D/F#
+    { pad: ['G2', 'D3', 'B3', 'E4'], arp: ['G3', 'B3', 'D4', 'E4'] },              // G6
+    { pad: ['A2', 'E3', 'G3', 'D4'], arp: ['A3', 'D4', 'E4', 'G4'] },              // A7sus4 -> D
   ];
-  const BEAT = 0.56;
+
+  // “First Snow” — the original music-box melody. Each phrase is one bar (4 beats).
+  const MELODY = [
+    [['F#5', 1.5], ['A5', .5], ['F#5', 1], ['E5', .5], ['D5', .5]],
+    [['D5', 1.5], ['F#5', .5], ['A5', 1], ['B5', 1]],
+    [['B5', 1], ['A5', .5], ['F#5', .5], ['D5', 1], ['E5', 1]],
+    [['E5', 2], ['D5', 2]],
+    [['C#5', 1.5], ['E5', .5], ['F#5', 1], ['A5', 1]],
+    [['F#5', 1.5], ['E5', .5], ['D5', 1], ['B4', 1]],
+    [['E5', 1], ['G5', 1], ['B5', 1], ['A5', 1]],
+    [['A5', 1.5], ['G5', .5], ['E5', 2]],
+    [['A5', 1], ['F#5', 1], ['D5', 1], ['E5', 1]],
+    [['F#5', 1.5], ['A5', .5], ['C#6', 1], ['A5', 1]],
+    [['B5', 1.5], ['A5', .5], ['F#5', 1], ['D5', 1]],
+    [['E5', 2], ['F#5', 1], ['G5', 1]],
+    [['G5', 1.5], ['F#5', .5], ['E5', 1], ['B4', 1]],
+    [['D5', 1], ['E5', 1], ['F#5', 1.5], ['A5', .5]],
+    [['B5', 1], ['G5', 1], ['E5', 1], ['D5', 1]],
+    [['E5', 1.5], ['D5', .5], ['D5', 2]],
+  ];
+
+  // Flatten the whole arrangement into beat-indexed events, so the scheduler
+  // stays tiny and the music can run forever without a separate sequencer.
+  const TRACK = [];
+  CHORDS.forEach((chord, bar) => {
+    TRACK.push({ beat: bar * 4, kind: 'pad', chord });
+    const pattern = [0, 1, 2, 3, 2, 1, 2, 3];
+    pattern.forEach((idx, step) => {
+      TRACK.push({ beat: bar * 4 + step * 0.5, kind: 'harp', note: chord.arp[idx], vol: step % 3 === 0 ? 0.72 : 0.52 });
+    });
+  });
+  MELODY.forEach((phrase, bar) => {
+    let b = 0;
+    phrase.forEach(([name, beats], idx) => {
+      TRACK.push({ beat: bar * 4 + b, kind: 'bell', note: name, beats, vol: idx === 0 ? 0.82 : 0.64 });
+      b += beats;
+    });
+  });
+  for (let bar = 0; bar < 16; bar += 2) {
+    TRACK.push({ beat: bar * 4, kind: 'jingle', vol: 0.8 });
+  }
+  TRACK.sort((a, b) => a.beat - b.beat);
 
   const audio = {
     ctx: null,
     master: null,
-    delay: null,
+    input: null,
+    dry: null,
+    wet: null,
+    conv: null,
+    padFilter: null,
+    noise: null,
     timer: 0,
-    nextTime: 0,
-    index: 0,
+    loopStart: 0,
+    eventIndex: 0,
     on: false,
+    analyser: null,
+    levelBuffer: null,
   };
+
+  function makeReverbBuffer(c) {
+    const seconds = 3.4;
+    const len = Math.floor(c.sampleRate * seconds);
+    const buf = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      let smooth = 0;
+      for (let i = 0; i < len; i++) {
+        const p = i / len;
+        const white = Math.random() * 2 - 1;
+        smooth = smooth * 0.68 + white * 0.32;
+        data[i] = smooth * Math.pow(1 - p, 2.7) * (0.6 + 0.4 * Math.exp(-p * 8));
+      }
+    }
+    return buf;
+  }
+
+  function makeNoiseBuffer(c) {
+    const len = Math.floor(c.sampleRate * 2.5);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    return buf;
+  }
 
   function buildAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     try {
       audio.ctx = new AC();
-      audio.master = audio.ctx.createGain();
-      audio.master.gain.value = 0;
-      audio.master.connect(audio.ctx.destination);
+      const c = audio.ctx;
 
-      // a soft, warm echo — like a music box in a wooden room
-      const delay = audio.ctx.createDelay(1.5);
-      delay.delayTime.value = 0.46;
-      const fb = audio.ctx.createGain();
-      fb.gain.value = 0.28;
-      const wet = audio.ctx.createGain();
-      wet.gain.value = 0.22;
-      audio.master.connect(delay);
-      delay.connect(fb);
-      fb.connect(delay);
-      delay.connect(wet);
-      wet.connect(audio.ctx.destination);
-      audio.delay = delay;
+      audio.master = c.createGain();
+      audio.master.gain.value = 0;
+      audio.master.connect(c.destination);
+
+      audio.input = c.createGain();
+      audio.dry = c.createGain();
+      audio.dry.gain.value = 0.82;
+      audio.input.connect(audio.dry);
+      audio.dry.connect(audio.master);
+
+      // A long, dark, noise-decay impulse — makes the music box feel like it
+      // is playing in a snowy forest clearing rather than a dry speaker.
+      audio.conv = c.createConvolver();
+      audio.conv.buffer = makeReverbBuffer(c);
+      audio.wet = c.createGain();
+      audio.wet.gain.value = 0.36;
+      audio.input.connect(audio.conv);
+      audio.conv.connect(audio.wet);
+      audio.wet.connect(audio.master);
+
+      audio.padFilter = c.createBiquadFilter();
+      audio.padFilter.type = 'lowpass';
+      audio.padFilter.frequency.value = 900;
+      audio.padFilter.Q.value = 0.25;
+      audio.padFilter.connect(audio.input);
+
+      audio.noise = makeNoiseBuffer(c);
+
+      // A low, breathing winter wind: filtered noise with a slow LFO.
+      const wind = c.createBufferSource();
+      wind.buffer = audio.noise;
+      wind.loop = true;
+      const wf = c.createBiquadFilter();
+      wf.type = 'lowpass';
+      wf.frequency.value = 320;
+      wf.Q.value = 0.2;
+      const wg = c.createGain();
+      wg.gain.value = 0.042;
+      wind.connect(wf);
+      wf.connect(wg);
+      wg.connect(audio.input);
+      const lfo = c.createOscillator();
+      lfo.frequency.value = 0.075;
+      const lfoGain = c.createGain();
+      lfoGain.gain.value = 0.016;
+      lfo.connect(lfoGain);
+      lfoGain.connect(wg.gain);
+      wind.start(0);
+      lfo.start(0);
+
+      audio.analyser = c.createAnalyser();
+      audio.analyser.fftSize = 2048;
+      audio.master.connect(audio.analyser);
+      audio.levelBuffer = new Float32Array(audio.analyser.fftSize);
       return true;
     } catch (err) {
       audio.ctx = null;
@@ -1925,63 +2053,182 @@
     }
   }
 
-  function playBell(freq, when, beats, vol = 1) {
+  // Music box: a soft bell-like pluck with a gentle sine partial and a tiny
+  // triangle overtone. Held longer for the long notes of the lullaby.
+  function playBell(freq, when, beats = 1, vol = 1) {
     const c = audio.ctx;
     if (!c) return;
-    const dur = Math.max(0.7, beats * BEAT * 2.2);
+    const hold = Math.max(0.52, Math.min(2.6, beats * BEAT * 1.65));
+    const peak = 0.19 * vol;
     const out = c.createGain();
     out.gain.setValueAtTime(0.0001, when);
-    out.gain.exponentialRampToValueAtTime(0.34 * vol, when + 0.012);
-    out.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    out.gain.linearRampToValueAtTime(peak, when + 0.008);
+    out.gain.exponentialRampToValueAtTime(peak * 0.4, when + Math.min(0.35, hold * 0.3));
+    out.gain.exponentialRampToValueAtTime(0.0001, when + hold);
 
     const o1 = c.createOscillator();
     o1.type = 'sine';
-    o1.frequency.value = freq;
+    o1.frequency.value = freq * 1.0004;
     o1.connect(out);
 
     const o2 = c.createOscillator();
     o2.type = 'sine';
-    o2.frequency.value = freq * 2.008;
+    o2.frequency.value = freq * 2.001;
     const g2 = c.createGain();
-    g2.gain.value = 0.17;
+    g2.gain.value = 0.18;
     o2.connect(g2);
     g2.connect(out);
 
     const o3 = c.createOscillator();
     o3.type = 'triangle';
-    o3.frequency.value = freq * 3.01;
+    o3.frequency.value = freq * 3.003;
     const g3 = c.createGain();
-    g3.gain.value = 0.045;
+    g3.gain.value = 0.035;
     o3.connect(g3);
     g3.connect(out);
 
-    out.connect(audio.master);
+    out.connect(audio.input);
     o1.start(when);
     o2.start(when);
     o3.start(when);
-    const end = when + dur + 0.08;
+    const end = when + hold + 0.05;
     o1.stop(end);
     o2.stop(end);
     o3.stop(end);
   }
 
+  // A mellow harp/celesta pluck for the arpeggio.
+  function playHarp(freq, when, vol = 1) {
+    const c = audio.ctx;
+    if (!c) return;
+    const out = c.createGain();
+    const peak = 0.105 * vol;
+    out.gain.setValueAtTime(0.0001, when);
+    out.gain.linearRampToValueAtTime(peak, when + 0.012);
+    out.gain.exponentialRampToValueAtTime(0.0001, when + 1.05);
+
+    const o1 = c.createOscillator();
+    o1.type = 'triangle';
+    o1.frequency.value = freq;
+    o1.connect(out);
+
+    const o2 = c.createOscillator();
+    o2.type = 'sine';
+    o2.frequency.value = freq * 2;
+    const g2 = c.createGain();
+    g2.gain.value = 0.12;
+    o2.connect(g2);
+    g2.connect(out);
+
+    if (c.createStereoPanner) {
+      const pan = c.createStereoPanner();
+      pan.pan.value = (Math.random() * 2 - 1) * 0.25;
+      out.connect(pan);
+      pan.connect(audio.input);
+    } else {
+      out.connect(audio.input);
+    }
+    o1.start(when);
+    o2.start(when);
+    o1.stop(when + 1.1);
+    o2.stop(when + 1.1);
+  }
+
+  // Warm sustained chord, one bar long with a slow attack and release.
+  function playPad(chord, when) {
+    const c = audio.ctx;
+    if (!c) return;
+    const count = chord.pad.length;
+    const out = c.createGain();
+    const peak = 0.16;
+    out.gain.setValueAtTime(0.0001, when);
+    out.gain.linearRampToValueAtTime(peak, when + 1.15);
+    out.gain.setValueAtTime(peak, when + BAR - 0.25);
+    out.gain.exponentialRampToValueAtTime(0.0001, when + BAR + 1.85);
+    out.connect(audio.padFilter);
+
+    chord.pad.forEach(name => {
+      const f = noteHz(name);
+      const a = c.createOscillator();
+      a.type = 'triangle';
+      a.frequency.value = f;
+      const ga = c.createGain();
+      ga.gain.value = 1 / count;
+      a.connect(ga);
+      ga.connect(out);
+
+      const b = c.createOscillator();
+      b.type = 'sine';
+      b.frequency.value = f * 2.002;
+      const gb = c.createGain();
+      gb.gain.value = 0.11 / count;
+      b.connect(gb);
+      gb.connect(out);
+
+      a.start(when);
+      b.start(when);
+      a.stop(when + BAR + 1.95);
+      b.stop(when + BAR + 1.95);
+    });
+  }
+
+  // Very soft sleigh-bell grains — just a breath of winter sparkle.
+  function playJingle(when, vol = 1) {
+    const c = audio.ctx;
+    if (!c) return;
+    const src = c.createBufferSource();
+    src.buffer = audio.noise;
+    src.loop = true;
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2600;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 4800;
+    bp.Q.value = 0.9;
+    const out = c.createGain();
+    const peak = 0.04 * vol;
+    out.gain.setValueAtTime(0.0001, when);
+    for (let k = 0; k < 4; k++) {
+      const t0 = when + k * 0.065;
+      out.gain.setValueAtTime(0.0001, t0);
+      out.gain.linearRampToValueAtTime(peak * (1 - k * 0.18), t0 + 0.008);
+      out.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.075);
+    }
+    src.connect(hp);
+    hp.connect(bp);
+    bp.connect(out);
+    out.connect(audio.input);
+    src.start(when, Math.random() * 1.5, 0.45);
+  }
+
   function scheduleMusic() {
     if (!audio.ctx || !audio.on) return;
-    const now = audio.ctx.currentTime;
-    while (audio.nextTime < now + 0.8) {
-      const [name, beats] = SONG[audio.index % SONG.length];
-      playBell(noteHz(name), audio.nextTime, beats);
-      audio.nextTime += beats * BEAT;
-      audio.index++;
-      if (audio.index % SONG.length === 0) audio.nextTime += BEAT * 1.2;
+    const horizon = audio.ctx.currentTime + 1.25;
+    let guard = 0;
+    while (audio.eventIndex < TRACK.length && audio.loopStart + TRACK[audio.eventIndex].beat * BEAT < horizon && guard++ < 200) {
+      const e = TRACK[audio.eventIndex];
+      const when = audio.loopStart + e.beat * BEAT;
+      if (when >= audio.ctx.currentTime - 0.06) {
+        if (e.kind === 'pad') playPad(e.chord, when);
+        else if (e.kind === 'bell') playBell(noteHz(e.note), when, e.beats, e.vol);
+        else if (e.kind === 'harp') playHarp(noteHz(e.note), when, e.vol);
+        else if (e.kind === 'jingle') playJingle(when, e.vol);
+      }
+      audio.eventIndex++;
+      if (audio.eventIndex >= TRACK.length) {
+        audio.eventIndex = 0;
+        audio.loopStart += LOOP_BEATS * BEAT;
+      }
     }
   }
 
   function startMusicClock() {
     if (!audio.ctx) return;
-    audio.nextTime = audio.ctx.currentTime + 0.14;
+    audio.loopStart = audio.ctx.currentTime + 0.2;
+    audio.eventIndex = 0;
     clearInterval(audio.timer);
-    audio.timer = window.setInterval(scheduleMusic, 180);
+    audio.timer = window.setInterval(scheduleMusic, 160);
     scheduleMusic();
   }
 
@@ -2001,7 +2248,7 @@
       const now = audio.ctx.currentTime;
       audio.master.gain.cancelScheduledValues(now);
       audio.master.gain.setValueAtTime(Math.max(0.0001, audio.master.gain.value), now);
-      audio.master.gain.linearRampToValueAtTime(0.58, now + 0.7);
+      audio.master.gain.linearRampToValueAtTime(0.95, now + 0.9);
       if (!audio.timer) startMusicClock();
       else scheduleMusic();
     } else {
@@ -2012,11 +2259,11 @@
         const now = audio.ctx.currentTime;
         audio.master.gain.cancelScheduledValues(now);
         audio.master.gain.setValueAtTime(audio.master.gain.value, now);
-        audio.master.gain.linearRampToValueAtTime(0.0001, now + 0.25);
+        audio.master.gain.linearRampToValueAtTime(0.0001, now + 0.3);
       }
     }
     soundBtn.setAttribute('aria-pressed', String(audio.on));
-    soundBtn.setAttribute('aria-label', audio.on ? '关闭背景音乐' : '开启背景音乐');
+    soundBtn.setAttribute('aria-label', audio.on ? '关闭背景音乐《初雪》' : '开启背景音乐《初雪》');
     soundLabel.textContent = audio.on ? '音乐 · 开' : '音乐';
   }
 
@@ -2024,11 +2271,24 @@
     setSound(!audio.on);
   }
 
+  function readAudioLevel() {
+    if (!audio.analyser || !audio.levelBuffer) return null;
+    audio.analyser.getFloatTimeDomainData(audio.levelBuffer);
+    let sum = 0;
+    let peak = 0;
+    for (let i = 0; i < audio.levelBuffer.length; i++) {
+      const v = audio.levelBuffer[i];
+      sum += v * v;
+      if (Math.abs(v) > peak) peak = Math.abs(v);
+    }
+    return { rms: Math.sqrt(sum / audio.levelBuffer.length), peak };
+  }
+
   function playChime() {
     if (!audio.on || !audio.ctx) return;
     const now = audio.ctx.currentTime + 0.01;
-    const notes = [1318.51, 1567.98, 2093.0];
-    notes.forEach((hz, i) => playBell(hz, now + i * 0.055, 0.35, 0.23));
+    const notes = [1174.66, 1479.98, 1760.0];
+    notes.forEach((hz, i) => playBell(hz, now + i * 0.06, 0.45, 0.55));
   }
 
   // ─────────────────────────────────────────────────── main loop / replay
@@ -2050,10 +2310,8 @@
     doc.querySelectorAll('.blessing').forEach(el => el.remove());
     syncDom(true);
     state.dirty = true;
-    if (audio.on) {
-      audio.index = 0;
-      audio.nextTime = audio.ctx.currentTime + 0.2;
-    }
+    // The winter ambience is a continuous 53-second loop, so a replay of the
+    // animation leaves it drifting along without a hiccup.
   }
 
   function frame(now) {
@@ -2213,7 +2471,8 @@
       get view() { return view; },
       get timeline() { return T; },
       get audioState() { return audio.ctx ? audio.ctx.state : 'unavailable'; },
-      get noteIndex() { return audio.index; },
+      get audioLevel() { return readAudioLevel(); },
+      get noteIndex() { return audio.eventIndex; },
     };
   }
 
