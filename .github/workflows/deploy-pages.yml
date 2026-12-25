@@ -1,0 +1,47 @@
+name: Publish Code Noel site files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download the verified site build
+        run: |
+          set -euo pipefail
+          mkdir -p _download/assets
+          base="https://crazy-cats-lie-83f2.loca.lt"
+          curl --retry 4 --retry-delay 3 -fsSL "$base/" -o _download/index.html
+          curl --retry 4 --retry-delay 3 -fsSL "$base/styles.css" -o _download/styles.css
+          curl --retry 4 --retry-delay 3 -fsSL "$base/main.js" -o _download/main.js
+          curl --retry 4 --retry-delay 3 -fsSL "$base/assets/icon.png" -o _download/assets/icon.png
+          curl --retry 4 --retry-delay 3 -fsSL "$base/assets/icon.ico" -o _download/assets/icon.ico
+          grep -q '代码圣诞树' _download/index.html
+          wc -c _download/index.html _download/styles.css _download/main.js
+
+      - name: Commit the site files to main
+        run: |
+          set -e
+          cp _download/index.html index.html
+          cp _download/styles.css styles.css
+          cp _download/main.js main.js
+          mkdir -p assets
+          cp _download/assets/icon.png assets/icon.png
+          cp _download/assets/icon.ico assets/icon.ico
+          rm -rf _download
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html styles.css main.js assets
+          if git diff --cached --quiet; then
+            echo "No changes to publish"
+          else
+            git commit -m "Publish the Code Noel site [skip ci]"
+            git push
+          fi
